@@ -24,7 +24,14 @@ def device_info(hass: HomeAssistant, device: dt.PlejdDevice, config_entry_id: st
             config_entry_id,
         )
 
-        if parent is not None:
+        # A device with several outputs (e.g. DIM-02) is merged into a single
+        # device-registry entry holding the identifiers of all its outputs.
+        # The parent lookup then returns the device itself, and Home Assistant
+        # 2026.12+ refuses a device that is its own via_device.
+        if (
+            parent is not None
+            and (DOMAIN, device.device_identifier) not in parent.identifiers
+        ):
             info["via_device_id"] = parent.id
     else:
         info["connections"] = {(dr.CONNECTION_BLUETOOTH, device.ble_mac)}
