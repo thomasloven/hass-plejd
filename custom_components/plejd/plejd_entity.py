@@ -27,7 +27,21 @@ def device_info(hass: HomeAssistant, device: dt.PlejdDevice, config_entry_id: st
         if parent is not None:
             info["via_device_id"] = parent.id
     else:
-        info["connections"] = {(dr.CONNECTION_BLUETOOTH, device.ble_mac)}
+        # A Plejd device can have several outputs, and every output is a separate
+        # Device record in the cloud that shares the physical BLE address.
+        # pyplejd makes whichever of those records is listed first the parent, so
+        # if the cloud reorders them a different record claims the BLE connection
+        # than the one already registered for this config entry. Device
+        # registration then raises DeviceInfoError and the whole integration ends
+        # up in setup_error. Only claim the connection if no sibling owns it yet,
+        # and hang the duplicate under the sibling that does.
+        owner = dr.async_get(hass).async_get_device_by_connection(
+            (dr.CONNECTION_BLUETOOTH, device.ble_mac), config_entry_id
+        )
+        if owner is None or (DOMAIN, device.device_identifier) in owner.identifiers:
+            info["connections"] = {(dr.CONNECTION_BLUETOOTH, device.ble_mac)}
+        else:
+            info["via_device_id"] = owner.id
 
     return info
 
