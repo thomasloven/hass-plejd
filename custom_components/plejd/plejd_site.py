@@ -74,6 +74,46 @@ class PlejdSite:
     ) -> None:
         self.add_device_callbacks[output_type].append(callback)
 
+    @staticmethod
+    def _parent_sort_key(device) -> tuple:
+        """Sort key: output 0 first, then the identifier.
+
+        ``settings`` may be an output or an input setting; input settings have no
+        ``output`` field and must never become the parent while an output exists
+        for the same device.
+        """
+        output = getattr(getattr(device, "settings", None), "output", None)
+        return (output if isinstance(output, int) else 99, device.device_identifier)
+
+    def _normalise_parents(self) -> None:
+        """Pick a deterministic parent for devices with several outputs.
+
+        A physical Plejd device with more than one output becomes one PlejdDevice
+        per output, all sharing the same BLE address, and pyplejd treats whichever
+        of those records the cloud happens to list first as the parent. That makes
+        the parent change whenever the cloud reorders its records, which is what
+        lets two devices fight over the same Bluetooth connection in the device
+        registry. Output 0 is the natural parent: that is where the name, the
+        inputs and the input events belong.
+        """
+        try:
+            by_mac: dict = defaultdict(list)
+            for device in self.devices:
+                mac = getattr(device, "ble_mac", None)
+                if mac and getattr(device, "device_identifier", None):
+                    by_mac[mac].append(device)
+
+            for siblings in by_mac.values():
+                if len(siblings) < 2:
+                    continue
+                primary = min(siblings, key=self._parent_sort_key)
+                for device in siblings:
+                    device.is_primary = device is primary
+                    device.parent_identifier = primary.device_identifier
+        except Exception:  # noqa: BLE001
+            # Never let this bookkeeping take the whole integration down.
+            _LOGGER.exception("Could not normalise Plejd device parents")
+
     async def load(self) -> None:
         """Load site data from cloud"""
         if not (site_data_cache := await self.store.async_load()) or not isinstance(
@@ -86,6 +126,7 @@ class PlejdSite:
         await self.manager.init(cached_site_data)
 
         self.devices = self.manager.devices
+        self._normalise_parents()
 
     async def start(self) -> None:
         """Setup and connect to plejd site."""
