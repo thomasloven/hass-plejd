@@ -22,7 +22,7 @@ from pyplejd import (
 )
 
 from .const import DOMAIN
-from .plejd_entity import register_unknown_device
+from .plejd_entity import register_unknown_device, migration_clean_connections
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +92,7 @@ class PlejdSite:
         registered_hw = set()
 
         for device in self.devices:
+            migration_clean_connections(self.hass, device, self.config_entry.entry_id)
             if adders := self.add_device_callbacks.get(device.outputType):
                 for adder in adders:
                     adder(device, self)

@@ -10,24 +10,26 @@ from .plejd_site import dt
 
 
 def device_info(hass: HomeAssistant, device: dt.PlejdDevice, config_entry_id: str):
+    identifier = (DOMAIN, device.device_identifier)
     info = {
-        "identifiers": {(DOMAIN, device.device_identifier)},
+        "identifiers": {identifier},
         "name": device.name,
         "manufacturer": MANUFACTURER,
         "model": device.hardware,
         "suggested_area": device.room,
         "sw_version": str(device.firmware),
     }
-    if not device.parent_identifier == device.device_identifier:
-        parent = dr.async_get(hass).async_get_device_by_identifier(
-            (DOMAIN, device.parent_identifier),
-            config_entry_id,
-        )
 
+    if device.is_primary:
+        connection = (dr.CONNECTION_BLUETOOTH, device.ble_mac)
+        info["connections"] = {connection}
+    else:
+        parent_identifier = (DOMAIN, device.parent_identifier)
+        parent = dr.async_get(hass).async_get_device_by_identifier(
+            parent_identifier, config_entry_id
+        )
         if parent is not None:
             info["via_device_id"] = parent.id
-    else:
-        info["connections"] = {(dr.CONNECTION_BLUETOOTH, device.ble_mac)}
 
     return info
 
@@ -128,3 +130,20 @@ def register_unknown_device(
         config_entry_id=config_entry_id,
         **device_info(hass, device, config_entry_id),
     )
+
+
+@callback
+def migration_clean_connections(
+    hass: HomeAssistant, device: dt.PlejdDevice, config_entry_id: str
+):
+    registry = dr.async_get(hass)
+    identifier = (DOMAIN, device.device_identifier)
+
+    dev = registry.async_get_device_by_identifier(identifier, config_entry_id)
+    if dev is None:
+        return
+
+    if device.is_primary:
+        registry.async_update_device(dev.id, via_device_id=None)
+    else:
+        registry.async_update_device(dev.id, new_connections={})
