@@ -136,6 +136,8 @@ def register_unknown_device(
 def migration_clean_connections(
     hass: HomeAssistant, device: dt.PlejdDevice, config_entry_id: str
 ):
+    if getattr(device, "device_identifier", None) is None:
+        return
     registry = dr.async_get(hass)
     identifier = (DOMAIN, device.device_identifier)
 
