@@ -49,11 +49,16 @@ class PlejdSceneEntity(PlejdDeviceBaseEntity, BaseScene):
     async def _async_activate(self, **_) -> None:
         """Activate the scene"""
         await self.device.activate()
+        self._handle_scene_activated()
 
     @Throttle(SCENE_ACTIVATION_RATE_LIMIT)
     @callback
     def _handle_update(self, event) -> None:
         """When scene is activated from Plejd."""
         if event.get("triggered", False):
+            self._handle_scene_activated()
+
+    @callback
+    def _handle_scene_activated(self) -> None:
             self._async_record_activation()
             self.async_write_ha_state()
