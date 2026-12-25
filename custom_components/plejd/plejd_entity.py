@@ -145,6 +145,13 @@ def migration_clean_connections(
     if dev is None:
         return
 
+    # Remove left-over devices that have more than one identifiers
+    while len(dev.identifiers) > 1:
+        registry.async_remove_device(dev.id)
+        dev = registry.async_get_device_by_identifier(identifier, config_entry_id)
+        if dev is None:
+            return
+
     if device.is_primary:
         registry.async_update_device(dev.id, via_device_id=None)
     else:
