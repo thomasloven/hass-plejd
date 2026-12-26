@@ -38,8 +38,7 @@ async def async_setup_entry(
 
     @callback
     def async_add_scene_event(scene: dt.PlejdScene, site: PlejdSite):
-        entity = PlejdSceneEvent(scene)
-        async_add_entities([entity])
+        async_add_entities([PlejdSceneEvent(scene), PlejdSceneDeactivatedEvent(scene)])
 
     site.register_platform_add_device_callback(
         async_add_scene_event, dt.PlejdDeviceType.SCENE
@@ -74,6 +73,36 @@ class PlejdSceneEvent(PlejdDeviceBaseEntity, EventEntity):
         """When scene is activated from Plejd."""
         if event.get("triggered", False):
             self._trigger_event("activated")
+
+
+class PlejdSceneDeactivatedEvent(PlejdDeviceBaseEntity, EventEntity):
+    """Event for scenes switched off in Plejd, e.g. at the end of a schedule."""
+
+    _attr_has_entity_name = True
+    _attr_event_types = ["deactivated"]
+    device_info = None
+
+    def __init__(self, device: dt.PlejdScene) -> None:
+        """Set up event."""
+        super().__init__(device)
+        self.device: dt.PlejdScene
+
+    @property
+    def name(self) -> str:
+        """Return name of the event entity."""
+        return self.device.name + " deactivated"
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique identifier for the event entity."""
+        return super().unique_id + ":deactivated"
+
+    @Throttle(SCENE_ACTIVATION_RATE_LIMIT)
+    @callback
+    def _handle_update(self, event) -> None:
+        """When scene is deactivated from Plejd."""
+        if event.get("deactivated", False):
+            self._trigger_event("deactivated")
 
 
 class PlejdButtonEvent(PlejdDeviceBaseEntity, EventEntity):
